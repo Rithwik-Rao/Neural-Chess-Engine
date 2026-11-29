@@ -1,24 +1,17 @@
-from __future__ import annotations
-
-import time
 from pathlib import Path
-from typing import Optional
+import time
 
 import chess
 import torch
 
-try:
-    from .encode import encode_board
-    from .model import ChessNetwork
-except ImportError:
-    from encode import encode_board
-    from model import ChessNetwork
+from encode import encode_board
+from model import ChessNetwork
 
 
 BASE_DIR = Path(__file__).resolve().parent
 MODEL_FILE = BASE_DIR / "models" / "chess_model_v2.pth"
 
-MATE_SCORE = 10_000.0
+MATE_SCORE = 10000.0
 
 PIECE_VALUES = {
     chess.PAWN: 100,
@@ -26,7 +19,7 @@ PIECE_VALUES = {
     chess.BISHOP: 330,
     chess.ROOK: 500,
     chess.QUEEN: 900,
-    chess.KING: 20_000,
+    chess.KING: 20000
 }
 
 
@@ -36,18 +29,12 @@ class SearchTimeout(Exception):
 
 class NeuralEvaluator:
 
-    def __init__(self, model_path: Path = MODEL_FILE, device: Optional[str] = None):
-
-        if not model_path.exists():
-            raise FileNotFoundError(
-                f"Trained model not found: {model_path}"
-            )
+    def __init__(self, model_path=MODEL_FILE, device=None):
 
         if device is None:
             device = "cpu"
 
         self.device = torch.device(device)
-
         self.model = ChessNetwork().to(self.device)
 
         state = torch.load(
@@ -60,7 +47,7 @@ class NeuralEvaluator:
         self.model.eval()
 
     @torch.inference_mode()
-    def evaluate_white(self, board: chess.Board) -> float:
+    def evaluate_white(self, board):
 
         features = encode_board(board)
 
@@ -72,7 +59,7 @@ class NeuralEvaluator:
 
         return float(self.model(x).item())
 
-    def evaluate_side_to_move(self, board: chess.Board) -> float:
+    def evaluate_side_to_move(self, board):
 
         score = self.evaluate_white(board)
 
@@ -84,7 +71,7 @@ class NeuralEvaluator:
 
 class ChessEngine:
 
-    def __init__(self, model_path: Path = MODEL_FILE, device: Optional[str] = None):
+    def __init__(self, model_path=MODEL_FILE, device=None):
 
         self.evaluator = NeuralEvaluator(model_path, device)
 
@@ -103,23 +90,20 @@ class ChessEngine:
     def _check_time(self):
 
         if ((self.nodes + self.qnodes) & 255) == 0:
-
             if time.monotonic() >= self.deadline:
                 raise SearchTimeout
 
     @staticmethod
-    def _is_draw(board: chess.Board) -> bool:
+    def _is_draw(board):
 
         return (
             board.is_stalemate()
             or board.is_insufficient_material()
             or board.is_seventyfive_moves()
             or board.is_fivefold_repetition()
-            or board.can_claim_fifty_moves()
-            or board.can_claim_threefold_repetition()
         )
 
-    def _terminal_score(self, board: chess.Board, ply: int):
+    def _terminal_score(self, board, ply):
 
         if board.is_checkmate():
             return -MATE_SCORE + ply
@@ -129,21 +113,15 @@ class ChessEngine:
 
         return None
 
-    def _move_order_score(
-        self,
-        board: chess.Board,
-        move: chess.Move,
-        ply: int,
-        preferred_move: Optional[chess.Move] = None
-    ) -> int:
+    def _move_order_score(self, board, move, ply, preferred_move=None):
 
         if preferred_move is not None and move == preferred_move:
-            return 2_000_000
+            return 2000000
 
         score = 0
 
         if move.promotion:
-            score += 1_000_000 + PIECE_VALUES[move.promotion]
+            score += 1000000 + PIECE_VALUES[move.promotion]
 
         if board.is_capture(move):
 
@@ -155,41 +133,24 @@ class ChessEngine:
                 victim = board.piece_type_at(move.to_square)
 
             if attacker is not None and victim is not None:
-
-                score += (
-                    500_000
-                    + 10 * PIECE_VALUES[victim]
-                    - PIECE_VALUES[attacker]
-                )
+                score += 500000 + 10 * PIECE_VALUES[victim] - PIECE_VALUES[attacker]
 
         if ply < len(self.killers):
 
             if move == self.killers[ply][0]:
-                score += 300_000
-
+                score += 300000
             elif move == self.killers[ply][1]:
-                score += 200_000
+                score += 200000
 
-        key = (
-            board.turn,
-            move.from_square,
-            move.to_square
-        )
-
+        key = (board.turn, move.from_square, move.to_square)
         score += self.history.get(key, 0)
 
         if board.gives_check(move):
-            score += 5_000
+            score += 5000
 
         return score
 
-    def _ordered_moves(
-        self,
-        board: chess.Board,
-        ply: int,
-        preferred_move: Optional[chess.Move] = None,
-        captures_only: bool = False
-    ):
+    def _ordered_moves(self, board, ply, preferred_move=None, captures_only=False):
 
         moves = list(board.legal_moves)
 
@@ -211,13 +172,7 @@ class ChessEngine:
 
         return moves
 
-    def _remember_quiet_cutoff(
-        self,
-        board: chess.Board,
-        move: chess.Move,
-        ply: int,
-        depth: int
-    ):
+    def _remember_quiet_cutoff(self, board, move, ply, depth):
 
         if board.is_capture(move) or move.promotion:
             return
@@ -225,30 +180,17 @@ class ChessEngine:
         if ply < len(self.killers):
 
             if move != self.killers[ply][0]:
-
                 self.killers[ply][1] = self.killers[ply][0]
                 self.killers[ply][0] = move
 
-        key = (
-            board.turn,
-            move.from_square,
-            move.to_square
-        )
+        key = (board.turn, move.from_square, move.to_square)
 
         self.history[key] = min(
-            1_000_000,
+            1000000,
             self.history.get(key, 0) + depth * depth
         )
 
-    def quiescence(
-        self,
-        board: chess.Board,
-        alpha: float,
-        beta: float,
-        ply: int = 0,
-        qply: int = 0,
-        max_qply: int = 8
-    ) -> float:
+    def quiescence(self, board, alpha, beta, ply=0, qply=0, max_qply=8):
 
         self.qnodes += 1
         self._check_time()
@@ -265,11 +207,9 @@ class ChessEngine:
             if not in_check:
                 return self.evaluator.evaluate_side_to_move(board)
 
-            moves = self._ordered_moves(board, ply)
-
             best_score = float("-inf")
 
-            for move in moves:
+            for move in self._ordered_moves(board, ply):
 
                 board.push(move)
 
@@ -279,9 +219,7 @@ class ChessEngine:
                     if terminal is not None:
                         score = -terminal
                     else:
-                        score = self.evaluator.evaluate_side_to_move(board)
-
-                    score = -score
+                        score = -self.evaluator.evaluate_side_to_move(board)
 
                 finally:
                     board.pop()
@@ -309,7 +247,6 @@ class ChessEngine:
             )
 
         else:
-
             moves = self._ordered_moves(board, ply)
 
         for move in moves:
@@ -317,7 +254,6 @@ class ChessEngine:
             board.push(move)
 
             try:
-
                 score = -self.quiescence(
                     board,
                     -beta,
@@ -337,15 +273,7 @@ class ChessEngine:
 
         return alpha
 
-    def _negamax(
-        self,
-        board: chess.Board,
-        depth: int,
-        alpha: float,
-        beta: float,
-        ply: int = 0,
-        preferred_move: Optional[chess.Move] = None
-    ) -> float:
+    def _negamax(self, board, depth, alpha, beta, ply=0, preferred_move=None):
 
         self.nodes += 1
         self._check_time()
@@ -356,13 +284,7 @@ class ChessEngine:
             return terminal
 
         if depth <= 0:
-
-            return self.quiescence(
-                board,
-                alpha,
-                beta,
-                ply
-            )
+            return self.quiescence(board, alpha, beta, ply)
 
         best_score = float("-inf")
 
@@ -377,7 +299,6 @@ class ChessEngine:
             board.push(move)
 
             try:
-
                 score = -self._negamax(
                     board,
                     depth - 1,
@@ -408,25 +329,17 @@ class ChessEngine:
 
         return best_score
 
-    def choose_move(
-        self,
-        board: chess.Board,
-        depth: int = 3,
-        time_limit: float = 5.0
-    ) -> Optional[chess.Move]:
+    def choose_move(self, board, depth=3, time_limit=5.0):
 
         if depth < 1:
-            raise ValueError("depth must be at least 1")
+            raise ValueError("Depth must be at least 1")
 
         if time_limit <= 0:
-            raise ValueError("time_limit must be positive")
+            raise ValueError("Time limit must be positive")
 
         legal_moves = list(board.legal_moves)
 
-        if not legal_moves:
-            return None
-
-        if board.is_checkmate() or self._is_draw(board):
+        if not legal_moves or board.is_game_over(claim_draw=True):
             return None
 
         start = time.monotonic()
@@ -447,9 +360,7 @@ class ChessEngine:
         ordered_root = self._ordered_moves(board, 0)
 
         best_move = ordered_root[0]
-
         best_score = self.evaluator.evaluate_side_to_move(board)
-
         preferred_move = None
 
         for current_depth in range(1, depth + 1):
@@ -463,7 +374,7 @@ class ChessEngine:
             root_moves = self._ordered_moves(
                 board,
                 0,
-                preferred_move=preferred_move
+                preferred_move
             )
 
             try:
@@ -475,20 +386,18 @@ class ChessEngine:
                     board.push(move)
 
                     try:
-
                         score = -self._negamax(
                             board,
                             current_depth - 1,
                             -beta,
                             -alpha,
-                            ply=1
+                            1
                         )
 
                     finally:
                         board.pop()
 
                     if score > iteration_best_score:
-
                         iteration_best_score = score
                         iteration_best_move = move
 
@@ -501,9 +410,7 @@ class ChessEngine:
 
                 best_move = iteration_best_move
                 best_score = iteration_best_score
-
                 preferred_move = best_move
-
                 self.completed_depth = current_depth
 
         self.last_score = best_score
