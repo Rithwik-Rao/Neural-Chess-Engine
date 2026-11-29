@@ -20,9 +20,9 @@ from engine import ChessEngine
 # The network is small and is queried one position at a time.
 torch.set_num_threads(1)
 
-MAX_SEARCH_DEPTH = 8
-MAX_THINK_TIME = 4.0
-DEFAULT_THINK_TIME = 2.0
+MAX_SEARCH_DEPTH = 12
+MAX_THINK_TIME = 10.0
+DEFAULT_THINK_TIME = 5.0
 
 
 def uci_print(message: str) -> None:
@@ -113,7 +113,7 @@ class Bot2UCI:
             remaining = max(0.0, values[remaining_key] / 1000.0)
             increment = max(0.0, values.get(increment_key, 0) / 1000.0)
             # Keep reserve for network latency and the next moves.
-            budget = remaining * 0.025 + increment * 0.60
+            budget = remaining * 0.05 + increment * 0.80
             return max(0.10, min(MAX_THINK_TIME, budget, max(0.10, remaining * 0.5)))
 
         return DEFAULT_THINK_TIME

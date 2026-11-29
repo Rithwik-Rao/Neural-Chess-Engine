@@ -1,5 +1,3 @@
-"""Evaluate chess_model_v2.pth on the held-out game-based test split."""
-
 from __future__ import annotations
 
 from pathlib import Path

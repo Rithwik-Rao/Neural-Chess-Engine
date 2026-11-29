@@ -1,15 +1,3 @@
-"""Encode a standard chess position into 838 numeric features.
-
-Feature layout:
-  0..767   Piece-square occupancy (12 piece/color planes x 64 squares)
-  768      Side to move (White=1, Black=0)
-  769..772 Castling rights: WK, WQ, BK, BQ
-  773..836 En-passant target square (64-way one-hot; all zero if absent)
-  837      Halfmove clock, clipped to 100 and divided by 100
-
-This encoding must stay identical between training and inference.
-"""
-
 from __future__ import annotations
 
 import chess
@@ -33,7 +21,6 @@ PIECE_ORDER = [
 
 
 def encode_board(board: chess.Board) -> list[float]:
-    """Return exactly FEATURE_COUNT features for a standard chess board."""
     features: list[float] = []
 
     # 12 planes x 64 squares = 768 features.

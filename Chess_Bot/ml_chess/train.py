@@ -1,12 +1,3 @@
-"""Train Bot 2 NN v2 from Stockfish-labelled positions.csv.
-
-Run from any working directory:
-  python train.py
-
-Expected CSV columns: game_id, fen, ply, result, evaluation
-The split is performed by game_id to reduce train/test leakage.
-"""
-
 from __future__ import annotations
 
 import copy
