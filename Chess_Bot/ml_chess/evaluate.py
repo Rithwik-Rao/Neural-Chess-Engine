@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 from pathlib import Path
 
 import chess
@@ -19,7 +17,7 @@ RANDOM_SEED = 42
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
-def get_test_dataframe(df: pd.DataFrame) -> pd.DataFrame:
+def get_test_dataframe(df):
     unique_games = np.unique(df["game_id"].to_numpy())
     if len(unique_games) < 3:
         raise ValueError("Need at least three distinct games for test split.")
@@ -30,6 +28,7 @@ def get_test_dataframe(df: pd.DataFrame) -> pd.DataFrame:
     n_games = len(unique_games)
     n_train = max(1, int(n_games * 0.70))
     n_val = max(1, int(n_games * 0.15))
+
     if n_train + n_val >= n_games:
         n_train = n_games - 2
         n_val = 1
@@ -41,6 +40,7 @@ def get_test_dataframe(df: pd.DataFrame) -> pd.DataFrame:
 def main():
     if not DATA_FILE.exists():
         raise FileNotFoundError(DATA_FILE)
+
     if not MODEL_FILE.exists():
         raise FileNotFoundError(
             f"Model not found: {MODEL_FILE}. Run train.py first."
@@ -53,6 +53,7 @@ def main():
     df.reset_index(drop=True, inplace=True)
 
     test_df = get_test_dataframe(df)
+
     if test_df.empty:
         raise ValueError("The test split is empty.")
 
@@ -69,17 +70,30 @@ def main():
     fens = test_df["fen"].astype(str).tolist()
 
     print("\nPredicting test positions...")
+
     with torch.inference_mode():
         for start in range(0, len(fens), BATCH_SIZE):
             batch_fens = fens[start:start + BATCH_SIZE]
-            features = np.empty((len(batch_fens), FEATURE_COUNT), dtype=np.float32)
+            features = np.empty(
+                (len(batch_fens), FEATURE_COUNT),
+                dtype=np.float32
+            )
+
             for i, fen in enumerate(batch_fens):
-                features[i] = np.asarray(encode_board(chess.Board(fen)), dtype=np.float32)
+                features[i] = np.asarray(
+                    encode_board(chess.Board(fen)),
+                    dtype=np.float32
+                )
 
             x = torch.from_numpy(features).to(DEVICE)
             batch_predictions = model(x).squeeze(1).cpu().numpy()
+
             predictions[start:start + len(batch_fens)] = batch_predictions
-            print(f"Processed {min(start + len(batch_fens), len(fens)):,}/{len(fens):,}")
+
+            print(
+                f"Processed "
+                f"{min(start + len(batch_fens), len(fens)):,}/{len(fens):,}"
+            )
 
     actual = test_df["evaluation"].to_numpy(dtype=np.float32)
     errors = predictions - actual
@@ -94,6 +108,7 @@ def main():
     print(f"Bias: {bias:+.4f} pawns (prediction minus Stockfish)")
 
     print("\nSample predictions:")
+
     for i in range(min(12, len(actual))):
         print(
             f"Actual: {actual[i]:+7.3f} | "

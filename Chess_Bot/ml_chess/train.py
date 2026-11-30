@@ -1,6 +1,3 @@
-from __future__ import annotations
-
-import copy
 from pathlib import Path
 
 import chess
@@ -29,9 +26,10 @@ RANDOM_SEED = 42
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
-def set_seeds(seed: int = RANDOM_SEED) -> None:
+def set_seeds(seed=RANDOM_SEED):
     np.random.seed(seed)
     torch.manual_seed(seed)
+
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(seed)
 
@@ -41,9 +39,12 @@ def load_dataset():
         raise FileNotFoundError(f"Labelled dataset not found: {DATA_FILE}")
 
     print(f"Loading: {DATA_FILE}")
+
     df = pd.read_csv(DATA_FILE)
+
     required = {"game_id", "fen", "evaluation"}
     missing = required - set(df.columns)
+
     if missing:
         raise ValueError(f"CSV is missing required columns: {sorted(missing)}")
 
@@ -56,13 +57,11 @@ def load_dataset():
         raise ValueError(f"Only {len(df)} usable positions found; need more data.")
 
     X = np.empty((len(df), FEATURE_COUNT), dtype=np.float32)
+
     print(f"Encoding {len(df):,} positions into {FEATURE_COUNT} features...")
 
     for i, fen in enumerate(df["fen"].astype(str)):
-        try:
-            board = chess.Board(fen)
-        except ValueError as exc:
-            raise ValueError(f"Invalid FEN at CSV row {i + 2}: {fen}") from exc
+        board = chess.Board(fen)
         X[i] = np.asarray(encode_board(board), dtype=np.float32)
 
         if (i + 1) % 25000 == 0 or i + 1 == len(df):
@@ -70,11 +69,13 @@ def load_dataset():
 
     y = df["evaluation"].to_numpy(dtype=np.float32).reshape(-1, 1)
     game_ids = df["game_id"].to_numpy()
+
     return X, y, game_ids
 
 
 def split_by_game(X, y, game_ids):
     unique_games = np.unique(game_ids)
+
     if len(unique_games) < 3:
         raise ValueError("Need at least three distinct games for train/validation/test split.")
 
@@ -85,7 +86,6 @@ def split_by_game(X, y, game_ids):
     n_train = max(1, int(n_games * 0.70))
     n_val = max(1, int(n_games * 0.15))
 
-    # Guarantee at least one game for each of the three splits.
     if n_train + n_val >= n_games:
         n_train = n_games - 2
         n_val = 1
@@ -106,18 +106,19 @@ def split_by_game(X, y, game_ids):
     return (
         X[train_mask], y[train_mask],
         X[val_mask], y[val_mask],
-        X[test_mask], y[test_mask],
+        X[test_mask], y[test_mask]
     )
 
 
-def make_loader(X, y, shuffle: bool) -> DataLoader:
+def make_loader(X, y, shuffle):
     dataset = TensorDataset(torch.from_numpy(X), torch.from_numpy(y))
+
     return DataLoader(
         dataset,
         batch_size=BATCH_SIZE,
         shuffle=shuffle,
-        num_workers=0,  # Reliable default on Windows.
-        pin_memory=(DEVICE.type == "cuda"),
+        num_workers=0,
+        pin_memory=(DEVICE.type == "cuda")
     )
 
 
@@ -140,12 +141,14 @@ def run_epoch(model, loader, criterion, optimizer=None):
         with torch.set_grad_enabled(training):
             predictions = model(batch_x)
             loss = criterion(predictions, batch_y)
+
             if training:
                 loss.backward()
                 optimizer.step()
 
         errors = predictions.detach() - batch_y
         count = batch_x.size(0)
+
         total_loss += float(loss.item()) * count
         total_abs_error += float(errors.abs().sum().item())
         total_squared_error += float(errors.square().sum().item())
@@ -157,7 +160,7 @@ def run_epoch(model, loader, criterion, optimizer=None):
     return {
         "loss": total_loss / total_count,
         "mae": total_abs_error / total_count,
-        "rmse": (total_squared_error / total_count) ** 0.5,
+        "rmse": (total_squared_error / total_count) ** 0.5
     }
 
 
@@ -166,7 +169,10 @@ def main():
     MODEL_DIR.mkdir(parents=True, exist_ok=True)
 
     X, y, game_ids = load_dataset()
-    X_train, y_train, X_val, y_val, X_test, y_test = split_by_game(X, y, game_ids)
+
+    X_train, y_train, X_val, y_val, X_test, y_test = split_by_game(
+        X, y, game_ids
+    )
 
     train_loader = make_loader(X_train, y_train, shuffle=True)
     val_loader = make_loader(X_val, y_val, shuffle=False)
@@ -174,13 +180,19 @@ def main():
 
     model = ChessNetwork().to(DEVICE)
     criterion = nn.HuberLoss(delta=1.0)
+
     optimizer = torch.optim.AdamW(
         model.parameters(),
         lr=LEARNING_RATE,
-        weight_decay=WEIGHT_DECAY,
+        weight_decay=WEIGHT_DECAY
     )
+
     scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
-        optimizer, mode="min", factor=0.5, patience=2, min_lr=1e-5
+        optimizer,
+        mode="min",
+        factor=0.5,
+        patience=2,
+        min_lr=1e-5
     )
 
     best_val_loss = float("inf")
@@ -191,8 +203,14 @@ def main():
     print(model)
 
     for epoch in range(1, MAX_EPOCHS + 1):
-        train_metrics = run_epoch(model, train_loader, criterion, optimizer)
-        val_metrics = run_epoch(model, val_loader, criterion)
+        train_metrics = run_epoch(
+            model, train_loader, criterion, optimizer
+        )
+
+        val_metrics = run_epoch(
+            model, val_loader, criterion
+        )
+
         scheduler.step(val_metrics["loss"])
         current_lr = optimizer.param_groups[0]["lr"]
 
@@ -207,11 +225,14 @@ def main():
 
         if val_metrics["loss"] < best_val_loss - 1e-6:
             best_val_loss = val_metrics["loss"]
+
             best_state = {
                 key: value.detach().cpu().clone()
                 for key, value in model.state_dict().items()
             }
+
             patience_counter = 0
+
         else:
             patience_counter += 1
 
